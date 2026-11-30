@@ -8,6 +8,7 @@ import Card from '../../components/common/Card';
 import { ALL_PRODUCTS, DEMO_CATEGORIES } from '../../utils/demoData';
 import { productService } from '../../services/productService';
 import { formatPHP } from '../../utils/currency';
+import { useAuth } from '../../context/AuthContext';
 import {
   Search,
   SlidersHorizontal,
@@ -46,28 +47,37 @@ const PRESET_PRICE_RANGES = [
 ];
 
 export default function MarketplacePage() {
+  const { isDemoMode } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [liveProducts, setLiveProducts] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const loadLiveProducts = async () => {
+    setIsLoading(true);
+    try {
+      const live = await productService.getPublicProducts();
+      setLiveProducts(live || []);
+    } catch (e) {
+      console.warn('Could not load live student products:', e);
+      setLiveProducts([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
-    async function loadLiveProducts() {
-      try {
-        const live = await productService.getPublicProducts();
-        if (live && live.length > 0) {
-          setLiveProducts(live);
-        }
-      } catch (e) {
-        console.warn('Could not load live student products:', e);
-      }
-    }
     loadLiveProducts();
   }, []);
 
+  // Strict mode: in live mode (!isDemoMode), read ONLY real Supabase products
   const allProducts = useMemo(() => {
-    return [...liveProducts, ...ALL_PRODUCTS];
-  }, [liveProducts]);
+    if (isDemoMode) {
+      return [...liveProducts, ...ALL_PRODUCTS];
+    }
+    return liveProducts;
+  }, [isDemoMode, liveProducts]);
 
   // URL state synchronization
   const queryParam = searchParams.get('q') || '';
@@ -305,16 +315,29 @@ export default function MarketplacePage() {
           )}
         </nav>
 
-        {/* Page Title & Demo Data Indicator */}
+        {/* Page Title & Catalog Status Indicator */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-surface-border pb-6">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
-              <Badge variant="primary" size="sm" dot>
-                Demo Catalog — 21 Sample Listings
-              </Badge>
-              <span className="text-[11px] text-content-subtle">
-                (Academic Technopreneurship Catalog)
-              </span>
+              {isDemoMode ? (
+                <>
+                  <Badge variant="primary" size="sm" dot>
+                    Demo Catalog — {allProducts.length} Sample Listings
+                  </Badge>
+                  <span className="text-[11px] text-content-subtle">
+                    (Academic Technopreneurship Catalog)
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Badge variant="success" size="sm" dot>
+                    Campus Verified — {allProducts.length} Active {allProducts.length === 1 ? 'Listing' : 'Listings'}
+                  </Badge>
+                  <span className="text-[11px] text-content-subtle">
+                    (Live Student Marketplace)
+                  </span>
+                </>
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-content-heading tracking-tight">
               Explore the Marketplace
@@ -658,7 +681,45 @@ export default function MarketplacePage() {
 
         {/* PRODUCT GRID & EMPTY STATES */}
         <main className="lg:col-span-3 space-y-6">
-          {paginatedProducts.length > 0 ? (
+          {isLoading ? (
+            <div className="bg-white border border-surface-border rounded-2xl p-16 text-center space-y-3 shadow-xs">
+              <div className="w-8 h-8 mx-auto border-2 border-brand-blue border-t-transparent rounded-full animate-spin" />
+              <p className="text-xs font-medium text-content-muted">Loading campus marketplace listings...</p>
+            </div>
+          ) : allProducts.length === 0 ? (
+            /* =========================================================================
+               EMPTY STATE WHEN CATALOG HAS ZERO PRODUCTS (LIVE MODE)
+               ========================================================================= */
+            <div className="bg-white border border-surface-border rounded-2xl p-12 text-center space-y-5 shadow-xs">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-blue-50 text-brand-blue flex items-center justify-center">
+                <Store className="w-8 h-8" />
+              </div>
+              <div className="space-y-2 max-w-md mx-auto">
+                <h3 className="text-xl font-bold text-content-heading">
+                  No Student Listings Available Yet
+                </h3>
+                <p className="text-xs sm:text-sm text-content-muted leading-relaxed">
+                  There are currently no active products in the campus marketplace. Enrolled Navotas Polytechnic College students can open a store and list textbooks, uniforms, snacks, or digital services anytime.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                <Link to="/seller/dashboard">
+                  <Button variant="primary" size="md" leftIcon={Store}>
+                    Start Selling on NavPC
+                  </Button>
+                </Link>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={loadLiveProducts}
+                  leftIcon={RotateCcw}
+                >
+                  Refresh Catalog
+                </Button>
+              </div>
+            </div>
+          ) : paginatedProducts.length > 0 ? (
             <>
               {/* Responsive Product Grid: 3 cols on desktop, 2 cols on tablet, 1-2 on mobile */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">

@@ -4,6 +4,7 @@ import { ALL_PRODUCTS, DEMO_CATEGORIES } from '../../utils/demoData';
 import { productService } from '../../services/productService';
 import { formatPHP } from '../../utils/currency';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
 import Card from '../../components/common/Card';
@@ -34,12 +35,14 @@ export default function ProductDetailPage() {
   const { productId } = useParams();
   const navigate = useNavigate();
   const { addToCart } = useCart();
+  const { isDemoMode } = useAuth();
   const [quantity, setQuantity] = useState(1);
   const [imgError, setImgError] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const [product, setProduct] = useState(null);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Scroll to top when product ID changes
@@ -47,31 +50,47 @@ export default function ProductDetailPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setQuantity(1);
     setImgError(false);
+    setLoading(true);
 
     async function loadProduct() {
-      // 1. Check demo catalog
-      const demoProd = ALL_PRODUCTS.find((p) => p.id === productId);
-      if (demoProd) {
-        setProduct(demoProd);
-        setLoading(false);
-        return;
+      // 1. If in Demo Mode, inspect demo catalog first
+      if (isDemoMode) {
+        const demoProd = ALL_PRODUCTS.find((p) => p.id === productId);
+        if (demoProd) {
+          setProduct(demoProd);
+          setRelatedProducts(
+            ALL_PRODUCTS.filter((p) => p.categorySlug === demoProd.categorySlug && p.id !== demoProd.id).slice(0, 3)
+          );
+          setLoading(false);
+          return;
+        }
       }
 
-      // 2. Check live / student products
+      // 2. Query live database product strictly by ID
       try {
-        const liveProducts = await productService.getPublicProducts();
-        const found = liveProducts.find((p) => p.id === productId);
-        setProduct(found || null);
+        const found = await productService.getProductById(productId);
+        if (found) {
+          setProduct(found);
+          // Query other live products for related section
+          const allLive = await productService.getPublicProducts();
+          setRelatedProducts(
+            (allLive || []).filter((p) => p.categorySlug === found.categorySlug && p.id !== found.id).slice(0, 3)
+          );
+        } else {
+          setProduct(null);
+          setRelatedProducts([]);
+        }
       } catch (err) {
         console.warn('Error fetching live product details:', err);
         setProduct(null);
+        setRelatedProducts([]);
       } finally {
         setLoading(false);
       }
     }
 
     loadProduct();
-  }, [productId]);
+  }, [productId, isDemoMode]);
 
   if (loading) {
     return (
@@ -89,9 +108,11 @@ export default function ProductDetailPage() {
         <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-50 text-status-warning flex items-center justify-center">
           <AlertTriangle className="w-8 h-8" />
         </div>
-        <h1 className="text-2xl font-bold text-content-heading">Product Not Found</h1>
+        <h1 className="text-2xl font-bold text-content-heading">Product Not Available</h1>
         <p className="text-xs sm:text-sm text-content-muted max-w-md mx-auto">
-          The requested campus item with ID <code className="bg-gray-100 px-1.5 py-0.5 rounded text-content-heading">{productId}</code> does not exist or has been removed from the demonstration catalog.
+          {isDemoMode
+            ? `The requested campus item with ID "${productId}" does not exist or has been removed from the demonstration catalog.`
+            : 'The requested campus item does not exist, is currently out of stock, or has been unpublished by the student seller.'}
         </p>
         <div className="pt-2">
           <Link to="/marketplace">
@@ -117,11 +138,6 @@ export default function ProductDetailPage() {
       ? 'info'
       : 'warning';
 
-  // Related products from the same category
-  const relatedProducts = ALL_PRODUCTS.filter(
-    (p) => p.categorySlug === product.categorySlug && p.id !== product.id
-  ).slice(0, 3);
-
   const handleAddToCart = () => {
     if (isOutOfStock) return;
     addToCart(product, quantity);
@@ -130,7 +146,7 @@ export default function ProductDetailPage() {
   const handleBuyNow = () => {
     if (isOutOfStock) return;
     addToCart(product, quantity);
-    navigate('/checkout');
+    navigate(isDemoMode ? '/checkout' : '/cart');
   };
 
   const handleShare = () => {
@@ -229,14 +245,16 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* Academic Prototype Notice Card */}
+          {/* Campus Notice Card */}
           <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl text-xs space-y-1">
             <div className="flex items-center gap-1.5 text-brand-blue font-semibold">
               <Info className="w-4 h-4 shrink-0" />
-              <span>Academic Prototype Demonstration</span>
+              <span>{isDemoMode ? 'Academic Prototype Demonstration' : 'Campus Pickup Fulfillment'}</span>
             </div>
             <p className="text-[11px] text-content-muted leading-relaxed">
-              This product listing is an academic demonstration record for the NPC Technopreneurship course. No actual monetary exchange or retail sale takes place.
+              {isDemoMode
+                ? 'This product listing is an academic demonstration record for the NPC Technopreneurship course. No actual monetary exchange or retail sale takes place.'
+                : 'This is an authentic student listing. Orders are arranged for safe campus pickup with cash payment upon item inspection.'}
             </p>
           </div>
         </div>

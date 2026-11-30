@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
@@ -6,9 +6,11 @@ import Card from '../../components/common/Card';
 import ProductCard from '../../components/marketplace/ProductCard';
 import ProductQuickViewModal from '../../components/marketplace/ProductQuickViewModal';
 import InitialsAvatar from '../../components/common/InitialsAvatar';
+import CategoryPlaceholder from '../../components/marketplace/CategoryPlaceholder';
 import { formatPHP } from '../../utils/currency';
 import { useAuth } from '../../context/AuthContext';
 import { DEMO_CATEGORIES, FEATURED_PRODUCTS, RECENT_PRODUCTS } from '../../utils/demoData';
+import { productService } from '../../services/productService';
 import {
   ArrowRight,
   Search,
@@ -33,10 +35,50 @@ import {
 } from 'lucide-react';
 
 export default function HomePage() {
-  const { role, switchRole } = useAuth();
+  const { role, switchRole, isDemoMode } = useAuth();
   const navigate = useNavigate();
   const [heroSearch, setHeroSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [liveProducts, setLiveProducts] = useState([]);
+  const [isLoading, setIsLoading] = useState(!isDemoMode);
+
+  useEffect(() => {
+    let mounted = true;
+    async function loadProducts() {
+      if (isDemoMode) {
+        setIsLoading(false);
+        return;
+      }
+      try {
+        const live = await productService.getPublicProducts();
+        if (mounted) {
+          setLiveProducts(live || []);
+        }
+      } catch (err) {
+        console.warn('Failed to fetch home products:', err);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    }
+    loadProducts();
+    return () => {
+      mounted = false;
+    };
+  }, [isDemoMode]);
+
+  const spotlightProduct = isDemoMode
+    ? FEATURED_PRODUCTS[0]
+    : liveProducts.length > 0
+    ? liveProducts[0]
+    : null;
+
+  const featuredList = isDemoMode
+    ? FEATURED_PRODUCTS
+    : liveProducts.slice(0, 4);
+
+  const recentList = isDemoMode
+    ? RECENT_PRODUCTS
+    : [...liveProducts].reverse().slice(0, 4);
 
   const handleHeroSearch = (e) => {
     e.preventDefault();
@@ -187,99 +229,152 @@ export default function HomePage() {
                 {/* Decorative background glow */}
                 <div className="absolute -top-4 -left-4 w-72 h-72 bg-blue-200/50 rounded-full blur-3xl pointer-events-none" />
 
-                {/* Main Hero Card Preview */}
-                <div className="relative bg-white rounded-2xl border border-surface-border shadow-xl p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-brand-blue text-white flex items-center justify-center">
-                        <Store className="w-4 h-4" />
+                {spotlightProduct ? (
+                  /* Main Hero Card Preview */
+                  <div className="relative bg-white rounded-2xl border border-surface-border shadow-xl p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-lg bg-brand-blue text-white flex items-center justify-center">
+                          <Store className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-xs font-bold text-content-heading">Campus Deal of the Day</h3>
+                          <p className="text-[10px] text-content-muted">
+                            {isDemoMode ? 'Sample NPC Student Listing' : 'Verified Campus Listing'}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="text-xs font-bold text-content-heading">Campus Deal of the Day</h3>
-                        <p className="text-[10px] text-content-muted">Sample NPC Student Listing</p>
-                      </div>
-                    </div>
-                    <Badge variant="primary" size="sm" dot>
-                      Demo Seller
-                    </Badge>
-                  </div>
-
-                  {/* Spotlight Image & Badge */}
-                  <div className="relative aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 border border-surface-border">
-                    <img
-                      src={FEATURED_PRODUCTS[0].image}
-                      alt={FEATURED_PRODUCTS[0].title}
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = '/images/products/scientific-calculator.jpg';
-                      }}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute top-2.5 left-2.5">
-                      <Badge variant="primary" size="sm">
-                        {FEATURED_PRODUCTS[0].condition}
+                      <Badge variant={isDemoMode ? 'primary' : 'success'} size="sm" dot>
+                        {isDemoMode ? 'Demo Seller' : 'Student Seller'}
                       </Badge>
                     </div>
-                    <div className="absolute bottom-2.5 right-2.5 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] px-2 py-1 rounded-md font-semibold">
-                      {FEATURED_PRODUCTS[0].meetupLocation}
-                    </div>
-                  </div>
 
-                  {/* Spotlight Details */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-brand-blue uppercase tracking-wider">
-                        {FEATURED_PRODUCTS[0].category}
-                      </span>
-                      <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-600">
-                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                        <span>4.8 (12)</span>
+                    {/* Spotlight Image & Badge */}
+                    <div className="relative aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 border border-surface-border">
+                      <img
+                        src={spotlightProduct.image || '/images/products/scientific-calculator.jpg'}
+                        alt={spotlightProduct.title}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = '/images/products/scientific-calculator.jpg';
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-2.5 left-2.5">
+                        <Badge variant="primary" size="sm">
+                          {spotlightProduct.condition}
+                        </Badge>
+                      </div>
+                      <div className="absolute bottom-2.5 right-2.5 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] px-2 py-1 rounded-md font-semibold">
+                        {spotlightProduct.meetupLocation}
                       </div>
                     </div>
-                    <h4 className="text-sm font-bold text-content-heading line-clamp-1">
-                      {FEATURED_PRODUCTS[0].title}
-                    </h4>
-                    <p className="text-xs text-content-muted line-clamp-2">
-                      {FEATURED_PRODUCTS[0].description}
-                    </p>
-                  </div>
 
-                  {/* Price & Quick Interaction */}
-                  <div className="flex items-center justify-between pt-2 border-t border-surface-border">
-                    <div>
-                      <span className="text-lg font-extrabold text-content-heading">
-                        {formatPHP(FEATURED_PRODUCTS[0].price)}
-                      </span>
-                      <span className="text-xs text-content-subtle line-through ml-1.5">
-                        {formatPHP(FEATURED_PRODUCTS[0].originalPrice)}
+                    {/* Spotlight Details */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-brand-blue uppercase tracking-wider">
+                          {spotlightProduct.category}
+                        </span>
+                        {spotlightProduct.rating != null ? (
+                          <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-600">
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                            <span>{spotlightProduct.rating}</span>
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-status-success font-semibold">
+                            In Stock ({spotlightProduct.stock})
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-sm font-bold text-content-heading line-clamp-1">
+                        {spotlightProduct.title}
+                      </h4>
+                      <p className="text-xs text-content-muted line-clamp-2">
+                        {spotlightProduct.description}
+                      </p>
+                    </div>
+
+                    {/* Price & Quick Interaction */}
+                    <div className="flex items-center justify-between pt-2 border-t border-surface-border">
+                      <div>
+                        <span className="text-lg font-extrabold text-content-heading">
+                          {formatPHP(spotlightProduct.price)}
+                        </span>
+                        {spotlightProduct.originalPrice && (
+                          <span className="text-xs text-content-subtle line-through ml-1.5">
+                            {formatPHP(spotlightProduct.originalPrice)}
+                          </span>
+                        )}
+                      </div>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => setSelectedProduct(spotlightProduct)}
+                      >
+                        Quick View
+                      </Button>
+                    </div>
+
+                    {/* Mini Seller Badge */}
+                    <div className="p-2.5 bg-blue-50/70 border border-blue-200/80 rounded-xl flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <InitialsAvatar
+                          name={spotlightProduct.seller?.name || 'Student Seller'}
+                          size="xs"
+                          className="ring-1 ring-white"
+                        />
+                        <span className="font-medium text-content-heading text-[11px]">
+                          {spotlightProduct.seller?.name || 'Student Seller'} • {spotlightProduct.seller?.program || 'Enrolled NPC Student'}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold text-brand-blue">
+                        {isDemoMode ? '42 Campus Orders' : 'NPC Verified'}
                       </span>
                     </div>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => setSelectedProduct(FEATURED_PRODUCTS[0])}
-                    >
-                      Quick View
-                    </Button>
                   </div>
-
-                  {/* Floating Mini Seller Badge */}
-                  <div className="p-2.5 bg-blue-50/70 border border-blue-200/80 rounded-xl flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <InitialsAvatar
-                        name="Maria Santos"
-                        size="xs"
-                        className="ring-1 ring-white"
-                      />
-                      <span className="font-medium text-content-heading text-[11px]">
-                        Maria Santos • {FEATURED_PRODUCTS[0].seller.program}
-                      </span>
+                ) : (
+                  /* Welcome / Empty Hero Card for live mode when 0 products exist */
+                  <div className="relative bg-white rounded-2xl border border-surface-border shadow-xl p-6 text-center space-y-4">
+                    <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-brand-blue flex items-center justify-center">
+                      <Store className="w-7 h-7" />
                     </div>
-                    <span className="text-[10px] font-bold text-brand-blue">
-                      42 Campus Orders
-                    </span>
+                    <div className="space-y-1.5">
+                      <Badge variant="success" size="sm" dot>
+                        Marketplace Open
+                      </Badge>
+                      <h3 className="text-base font-bold text-content-heading">
+                        Start Your Campus Business
+                      </h3>
+                      <p className="text-xs text-content-muted leading-relaxed max-w-xs mx-auto">
+                        NavPC Market connects NPC student sellers directly with buyers for safe peer-to-peer campus transactions.
+                      </p>
+                    </div>
+
+                    <div className="pt-2">
+                      <Button
+                        variant="primary"
+                        size="md"
+                        leftIcon={Store}
+                        onClick={handleStartSelling}
+                        className="w-full shadow-sm"
+                      >
+                        Open Your Store Today
+                      </Button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-surface-border text-left">
+                      <div className="text-[11px] text-content-muted flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-status-success shrink-0" />
+                        <span>₱0 Listing Fees</span>
+                      </div>
+                      <div className="text-[11px] text-content-muted flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-status-success shrink-0" />
+                        <span>Safe NPC Meetups</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </div>
           </div>
@@ -351,17 +446,19 @@ export default function HomePage() {
           <div>
             <div className="flex items-center gap-2">
               <Badge variant="primary" icon={Sparkles} size="sm">
-                Editor's Campus Pick
+                {isDemoMode ? "Editor's Campus Pick" : "Campus Featured"}
               </Badge>
               <span className="text-[11px] text-content-subtle">
-                (Fictional Demonstration Records)
+                {isDemoMode ? "(Fictional Demonstration Records)" : "(Live Student Listings)"}
               </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-content-heading mt-1">
               Featured Student Products
             </h2>
             <p className="text-xs sm:text-sm text-content-muted">
-              Hand-picked affordable items and popular services from student entrepreneurs (sample demonstration data).
+              {isDemoMode
+                ? "Hand-picked affordable items and popular services from student entrepreneurs (sample demonstration data)."
+                : "Active products and peer-to-peer services listed by verified NPC students."}
             </p>
           </div>
 
@@ -372,16 +469,33 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {/* 4-Column Responsive Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {FEATURED_PRODUCTS.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onQuickView={(p) => setSelectedProduct(p)}
-            />
-          ))}
-        </div>
+        {featuredList.length > 0 ? (
+          /* 4-Column Responsive Grid */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {featuredList.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                onQuickView={(p) => setSelectedProduct(p)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white border border-surface-border rounded-2xl p-10 text-center space-y-3">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-blue-50 text-brand-blue flex items-center justify-center">
+              <Package className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-bold text-content-heading">No featured items yet</h3>
+            <p className="text-xs text-content-muted max-w-sm mx-auto">
+              Be the first student seller to publish an item in the marketplace!
+            </p>
+            <div className="pt-1">
+              <Button variant="primary" size="sm" onClick={handleStartSelling} leftIcon={Store}>
+                List an Item Now
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* =========================================================================
@@ -396,34 +510,46 @@ export default function HomePage() {
                 New on Campus
               </Badge>
               <span className="text-[11px] text-content-subtle">
-                (Sample Data Collection)
+                {isDemoMode ? "(Sample Data Collection)" : "(Latest Student Listings)"}
               </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-content-heading mt-1">
               Recently Added Products
             </h2>
             <p className="text-xs sm:text-sm text-content-muted">
-              Freshly listed study gear, drinks, electronics, and supplies added this week.
+              Freshly listed study gear, drinks, electronics, and supplies added on campus.
             </p>
           </div>
 
-          <Link to="/marketplace?sort=recent">
+          <Link to="/marketplace?sort=newest">
             <Button variant="secondary" size="sm" rightIcon={ArrowRight}>
               Explore New Listings
             </Button>
           </Link>
         </div>
 
-        {/* 4-Column Responsive Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {RECENT_PRODUCTS.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onQuickView={(p) => setSelectedProduct(p)}
-            />
-          ))}
-        </div>
+        {recentList.length > 0 ? (
+          /* 4-Column Responsive Grid */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {recentList.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                onQuickView={(p) => setSelectedProduct(p)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white border border-surface-border rounded-2xl p-10 text-center space-y-3">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-slate-50 text-content-muted flex items-center justify-center">
+              <Clock className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-bold text-content-heading">No recent listings yet</h3>
+            <p className="text-xs text-content-muted max-w-sm mx-auto">
+              Newly added campus books, calculators, and snacks will appear here in real-time.
+            </p>
+          </div>
+        )}
       </section>
 
       {/* =========================================================================

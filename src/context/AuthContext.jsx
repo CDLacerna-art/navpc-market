@@ -6,16 +6,22 @@ const AuthContext = createContext(null);
 
 export const ALLOWED_EMAIL_DOMAIN = 'navotaspolytechniccollege.edu.ph';
 
+// Site mode resolution (configuration-based, not auth-based)
+const isConfigured = Boolean(isSupabaseConfigured);
+const demoFlag = import.meta.env.VITE_ENABLE_DEMO_MODE === 'true';
+
+// Strict requirement: isDemoMode is true ONLY when demo mode is explicitly enabled AND Supabase is not configured
+export const isDemoMode = demoFlag && !isConfigured;
+
+// Unconfigured guard: neither live Supabase configured nor demo presentation flag enabled
+export const isUnconfigured = !isConfigured && !demoFlag;
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [role, setRole] = useState(null);
   const [session, setSession] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-
-  // Demo mode is only enabled if explicitly configured and there is no live Supabase user
-  const demoFlag = import.meta.env.VITE_ENABLE_DEMO_MODE === 'true';
-  const [isDemoMode, setIsDemoMode] = useState(false);
 
   // Helper to fetch profile strictly from database profiles table
   const fetchProfileFromDb = useCallback(async (userId) => {
@@ -240,6 +246,7 @@ export function AuthProvider({ children }) {
         role,
         session,
         isDemoMode,
+        isUnconfigured,
         isLoading,
         demoFlag,
         register,

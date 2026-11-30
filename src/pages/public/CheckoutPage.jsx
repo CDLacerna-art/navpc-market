@@ -35,19 +35,24 @@ const MEETUP_TIME_WINDOWS = [
 
 export default function CheckoutPage() {
   const { cartItems, totalItems, subtotal, clearCart } = useCart();
-  const { profile } = useAuth();
+  const { profile, isDemoMode } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submissionLockRef = useRef(false);
 
-  // Redirect to /cart if cart is empty
+  // In live mode (!isDemoMode), online ordering is disabled pending Phase 7A; redirect to /cart
+  // In demo mode, redirect only if cart is empty
   useEffect(() => {
+    if (!isDemoMode) {
+      navigate('/cart', { replace: true });
+      return;
+    }
     if (cartItems.length === 0 && !submissionLockRef.current) {
       navigate('/cart', { replace: true });
     }
-  }, [cartItems, navigate]);
+  }, [cartItems, isDemoMode, navigate]);
 
   // Form State — prefill name and email if signed-in profile exists, otherwise empty
   const [formData, setFormData] = useState({

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 import { formatPHP } from '../../utils/currency';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
@@ -21,6 +22,7 @@ import {
 
 export default function CartPage() {
   const { cartItems, totalItems, subtotal, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { isDemoMode } = useAuth();
   const navigate = useNavigate();
 
   const handleCheckoutClick = () => {
@@ -213,7 +215,7 @@ export default function CartPage() {
           <div className="lg:col-span-4 space-y-4">
             <div className="bg-white border border-surface-border rounded-2xl p-6 space-y-5 shadow-xs sticky top-20">
               <h3 className="text-sm font-bold uppercase tracking-wider text-content-heading pb-3 border-b border-surface-border">
-                Demonstration Order Summary
+                {isDemoMode ? 'Demonstration Order Summary' : 'Campus Order Summary'}
               </h3>
 
               <div className="space-y-3 text-xs">
@@ -224,12 +226,12 @@ export default function CartPage() {
 
                 <div className="flex items-center justify-between text-content-body">
                   <span>Campus Platform Fee</span>
-                  <span className="font-semibold text-status-success">₱0.00 (Proposed Demo Platform Fee)</span>
+                  <span className="font-semibold text-status-success">₱0.00 (Student Free)</span>
                 </div>
 
                 <div className="flex items-center justify-between text-content-body">
-                  <span>Proposed Campus Meetup</span>
-                  <span className="font-semibold text-status-success">₱0.00 (Proposed Free Handover)</span>
+                  <span>Campus Pickup Handover</span>
+                  <span className="font-semibold text-status-success">₱0.00 (Free Pickup)</span>
                 </div>
 
                 <div className="pt-3 border-t border-surface-border flex items-baseline justify-between">
@@ -244,32 +246,56 @@ export default function CartPage() {
               </div>
 
               {/* Checkout Button */}
-              <div className="pt-2">
-                <Button
-                  variant="primary"
-                  size="lg"
-                  onClick={handleCheckoutClick}
-                  rightIcon={ArrowRight}
-                  className="w-full shadow-md"
-                >
-                  Proceed to Checkout
-                </Button>
+              <div className="pt-2 space-y-1.5">
+                {isDemoMode ? (
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    onClick={handleCheckoutClick}
+                    rightIcon={ArrowRight}
+                    className="w-full shadow-md"
+                  >
+                    Proceed to Checkout
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="lg"
+                      disabled
+                      className="w-full cursor-not-allowed opacity-60 font-semibold"
+                    >
+                      Proceed to Checkout
+                    </Button>
+                    <p className="text-[11px] text-center font-medium text-content-muted">
+                      Online ordering opens in the next update.
+                    </p>
+                  </>
+                )}
               </div>
 
               {/* Campus Meetup Reminder */}
               <div className="p-3 bg-surface-bg border border-surface-border rounded-xl text-[11px] text-content-muted space-y-1">
                 <div className="flex items-center gap-1.5 text-brand-blue font-semibold">
                   <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span>Proposed Campus Meetup</span>
+                  <span>{isDemoMode ? 'Proposed Campus Meetup' : 'Proposed Campus Pickup Zones'}</span>
                 </div>
                 <p className="leading-snug">
-                  Orders are fulfilled peer-to-peer at proposed campus meetup spots (subject to school approval). Pay in cash or via GCash directly upon meetup.
+                  {isDemoMode
+                    ? 'Orders are fulfilled peer-to-peer at proposed campus meetup spots (subject to school approval). Pay in cash or via GCash directly upon meetup.'
+                    : 'Designated NPC campus zones will be available for peer-to-peer pickup and cash handover once online checkout launches in Phase 7A.'}
                 </p>
               </div>
 
-              {/* Academic Disclaimer */}
-              <div className="p-2.5 bg-amber-50/80 border border-amber-200/80 rounded-xl text-[10px] text-amber-900 leading-tight">
-                <strong>Academic Prototype Notice:</strong> No real payment, delivery, or financial transaction will be conducted.
+              {/* Disclaimer / Notice */}
+              <div className={`p-2.5 rounded-xl text-[10px] leading-tight ${
+                isDemoMode ? 'bg-amber-50/80 border border-amber-200/80 text-amber-900' : 'bg-blue-50/80 border border-blue-200/80 text-blue-900'
+              }`}>
+                {isDemoMode ? (
+                  <><strong>Academic Prototype Notice:</strong> No real payment, delivery, or financial transaction will be conducted.</>
+                ) : (
+                  <><strong>Platform Update:</strong> Catalog browsing and cart staging are active. Order placement and pickup coordination will be enabled in the upcoming release.</>
+                )}
               </div>
             </div>
           </div>

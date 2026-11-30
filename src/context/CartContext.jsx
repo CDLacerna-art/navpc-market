@@ -1,9 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useToast } from './ToastContext';
 import { ALL_PRODUCTS, FEATURED_PRODUCTS } from '../utils/demoData';
+import { isDemoMode } from './AuthContext';
+import { productService } from '../services/productService';
 
 const CartContext = createContext(null);
 const STORAGE_KEY = 'navpc_campus_cart_items';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const isUUID = (str) => typeof str === 'string' && UUID_REGEX.test(str);
 
 const INITIAL_DEMO_ITEMS = [
   {
@@ -24,23 +29,86 @@ export function CartProvider({ children }) {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          // Re-validate against current catalog
-          return parsed
-            .map((item) => {
-              const freshProduct = ALL_PRODUCTS.find((p) => p.id === item.product?.id) || item.product;
-              return {
-                product: freshProduct,
-                quantity: Math.min(item.quantity, freshProduct.stock > 0 ? freshProduct.stock : 1),
-              };
-            })
-            .filter((item) => item.product && item.product.stock > 0);
+          if (!isDemoMode) {
+            // Live mode: filter strictly for valid UUID items, purge demo items
+            const liveItems = parsed.filter(
+              (item) => item?.product?.id && isUUID(item.product.id) && !item.product.isDemo
+            );
+            return liveItems;
+          } else {
+            // Demo mode: Re-validate against current demo catalog
+            return parsed
+              .map((item) => {
+                const freshProduct = ALL_PRODUCTS.find((p) => p.id === item.product?.id) || item.product;
+                return {
+                  product: freshProduct,
+                  quantity: Math.min(item.quantity, freshProduct.stock > 0 ? freshProduct.stock : 1),
+                };
+              })
+              .filter((item) => item.product && item.product.stock > 0);
+          }
         }
       }
     } catch (e) {
       console.warn('Failed to parse cart from storage:', e);
     }
-    return INITIAL_DEMO_ITEMS;
+    // Strict fallback:
+    // Live mode: empty cart by default
+    // Demo mode: sample items for demonstration
+    return isDemoMode ? INITIAL_DEMO_ITEMS : [];
   });
+
+  // Revalidate live cart items against real database products on mount
+  useEffect(() => {
+    if (isDemoMode || cartItems.length === 0) return;
+
+    let mounted = true;
+    async function revalidateLiveCart() {
+      let needsUpdate = false;
+      const revalidated = [];
+
+      for (const item of cartItems) {
+        if (!isUUID(item.product?.id)) {
+          needsUpdate = true;
+          continue; // discard non-UUID demo residue
+        }
+
+        try {
+          const fresh = await productService.getProductById(item.product.id);
+          if (fresh && fresh.stock > 0) {
+            const clampedQty = Math.min(item.quantity, fresh.stock);
+            if (
+              clampedQty !== item.quantity ||
+              fresh.price !== item.product.price ||
+              fresh.stock !== item.product.stock
+            ) {
+              needsUpdate = true;
+            }
+            revalidated.push({
+              product: fresh,
+              quantity: clampedQty,
+            });
+          } else {
+            // Product out of stock, deleted, or unlisted
+            needsUpdate = true;
+          }
+        } catch (err) {
+          console.warn('Cart revalidation error for product:', item.product?.id, err);
+          revalidated.push(item);
+        }
+      }
+
+      if (mounted && needsUpdate) {
+        setCartItems(revalidated);
+      }
+    }
+
+    revalidateLiveCart();
+
+    return () => {
+      mounted = false;
+    };
+  }, [isDemoMode]);
 
   useEffect(() => {
     try {
@@ -51,9 +119,17 @@ export function CartProvider({ children }) {
   }, [cartItems]);
 
   const addToCart = (product, quantity = 1) => {
+    if (!product) return false;
+
+    // Reject non-UUID / demo products in live mode
+    if (!isDemoMode && (!product.id || !isUUID(product.id))) {
+      showToast('Cannot add demonstration item to live campus cart.', 'error');
+      return false;
+    }
+
     // 1. Stock validation
-    if (!product || product.stock <= 0) {
-      showToast(`Cannot add "${product?.title || 'Item'}": Currently out of stock.`, 'error');
+    if (product.stock <= 0) {
+      showToast(`Cannot add "${product.title || 'Item'}": Currently out of stock.`, 'error');
       return false;
     }
 

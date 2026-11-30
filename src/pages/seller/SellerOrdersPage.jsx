@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { orderService } from '../../services/orderService';
 import { formatPHP } from '../../utils/currency';
+import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
@@ -18,13 +19,18 @@ import {
 import { Link } from 'react-router-dom';
 
 export default function SellerOrdersPage() {
+  const { isDemoMode } = useAuth();
   const [demoOrders, setDemoOrders] = useState([]);
 
   useEffect(() => {
-    // Read local demonstration orders from Phase 4 evaluation
-    const stored = orderService.getAllDemoOrders();
-    setDemoOrders(stored);
-  }, []);
+    // Only load simulated demonstration orders when running in demo mode
+    if (isDemoMode) {
+      const stored = orderService.getAllDemoOrders();
+      setDemoOrders(stored);
+    } else {
+      setDemoOrders([]);
+    }
+  }, [isDemoMode]);
 
   return (
     <div className="space-y-6">
@@ -32,7 +38,9 @@ export default function SellerOrdersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2">
-            <Badge variant="secondary" size="sm">Phase 7 Preview</Badge>
+            <Badge variant={isDemoMode ? "secondary" : "primary"} size="sm">
+              {isDemoMode ? "Phase 7 Preview" : "Store Orders"}
+            </Badge>
             <span className="text-xs text-content-muted">Campus Meetup Orders</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-content-heading mt-1">
@@ -53,25 +61,31 @@ export default function SellerOrdersPage() {
           <div className="space-y-1">
             <div className="flex items-center space-x-2">
               <h3 className="text-xs font-bold text-content-heading">
-                Honest Architectural Notice: Phase 7 Order Settlement
+                {isDemoMode ? "Honest Architectural Notice: Phase 7 Order Settlement" : "Student Order Management (Phase 7A)"}
               </h3>
-              <Badge variant="primary" size="xs">Academic Disclosure</Badge>
+              <Badge variant="primary" size="xs">
+                {isDemoMode ? "Academic Disclosure" : "Live Integration"}
+              </Badge>
             </div>
             <p className="text-xs text-content-body leading-relaxed">
-              NavPC Market Phase 6 establishes product listings, Supabase image storage, and inventory controls. Checkout orders placed during Phase 4 are simulated browser evaluation records stored strictly in local evaluation storage. Real buyer-to-seller order integration, dispatch confirmation, and database settlement will be delivered in <strong>Phase 7</strong>. Demo orders are never silently migrated into real production records.
+              {isDemoMode ? (
+                <>NavPC Market Phase 6 establishes product listings, Supabase image storage, and inventory controls. Checkout orders placed during Phase 4 are simulated browser evaluation records stored strictly in local evaluation storage. Real buyer-to-seller order integration, dispatch confirmation, and database settlement will be delivered in <strong>Phase 7</strong>. Demo orders are never silently migrated into real production records.</>
+              ) : (
+                <>Live buyer-to-seller order placement, pickup acceptance, inventory locks, and cash-on-pickup settlement are currently being integrated with Supabase in Phase 7A. Demonstration orders are strictly excluded from your live merchant dashboard.</>
+              )}
             </p>
           </div>
         </div>
       </Card>
 
-      {/* LOCAL EVALUATION ORDERS DISPLAY */}
+      {/* ORDERS DISPLAY */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-content-heading">
-            Browser Evaluation Orders ({demoOrders.length})
+            {isDemoMode ? `Browser Evaluation Orders (${demoOrders.length})` : `Store Orders (${demoOrders.length})`}
           </h3>
           <span className="text-[11px] text-content-muted">
-            Origin: LocalStorage evaluation flow
+            {isDemoMode ? 'Origin: LocalStorage evaluation flow' : 'Database: Supabase PostgreSQL Orders'}
           </span>
         </div>
 
@@ -80,15 +94,21 @@ export default function SellerOrdersPage() {
             <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-content-muted">
               <ShoppingBag className="w-6 h-6" />
             </div>
-            <h4 className="text-sm font-bold text-content-heading">No Evaluation Orders In Browser</h4>
+            <h4 className="text-sm font-bold text-content-heading">
+              {isDemoMode ? "No Evaluation Orders In Browser" : "No Campus Orders Yet"}
+            </h4>
             <p className="text-xs text-content-muted max-w-md mx-auto">
-              You haven't submitted any demonstration orders in this browser yet. To test the simulated checkout flow, add items to cart from the marketplace and complete checkout.
+              {isDemoMode
+                ? "You haven't submitted any demonstration orders in this browser yet. To test the simulated checkout flow, add items to cart from the marketplace and complete checkout."
+                : "You don't have any customer orders yet. Incoming student orders will appear here in real time as buyers check out your listings."}
             </p>
-            <Link to="/marketplace">
-              <Button variant="secondary" size="sm">
-                Explore Marketplace
-              </Button>
-            </Link>
+            <div className="pt-1">
+              <Link to={isDemoMode ? "/marketplace" : "/seller/products"}>
+                <Button variant="secondary" size="sm">
+                  {isDemoMode ? "Explore Marketplace" : "View Product Inventory"}
+                </Button>
+              </Link>
+            </div>
           </Card>
         ) : (
           <div className="space-y-3">

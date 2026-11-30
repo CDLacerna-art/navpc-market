@@ -397,9 +397,14 @@ export const productService = {
   /**
    * Fetch public listings from Supabase to integrate into marketplace discovery
    */
+  /**
+   * Fetch all publicly active products from Supabase
+   */
   async getPublicProducts() {
     if (isSupabaseConfigured && supabase) {
       try {
+        let productsData = null;
+        // Try query with seller_stores join
         const { data, error } = await supabase
           .from('products')
           .select(`
@@ -419,20 +424,56 @@ export const productService = {
           .order('created_at', { ascending: false });
 
         if (error) {
-          console.error('Error fetching public products from Supabase:', error.message);
-          return [];
+          // If relationship is not registered in schema cache, fetch products and seller stores separately
+          const { data: fallbackData, error: fbError } = await supabase
+            .from('products')
+            .select(`
+              *,
+              product_images (
+                id,
+                public_url,
+                display_order
+              )
+            `)
+            .eq('is_active', true)
+            .eq('is_archived', false)
+            .order('created_at', { ascending: false });
+
+          if (fbError) {
+            console.error('Error fetching public products from Supabase:', fbError.message);
+            return [];
+          }
+
+          const sellerIds = [...new Set((fallbackData || []).map((p) => p.seller_id))];
+          let storeMap = {};
+          if (sellerIds.length > 0) {
+            const { data: stores } = await supabase
+              .from('seller_stores')
+              .select('id, store_name, pickup_location')
+              .in('id', sellerIds);
+            if (stores) {
+              stores.forEach((s) => { storeMap[s.id] = s; });
+            }
+          }
+
+          productsData = (fallbackData || []).map((p) => ({
+            ...p,
+            seller_stores: storeMap[p.seller_id] || null,
+          }));
+        } else {
+          productsData = data || [];
         }
 
-        return (data || []).map((p) => ({
+        return productsData.map((p) => ({
           id: p.id,
           title: p.title,
           category: p.category,
-          categorySlug: p.category.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          categorySlug: p.category ? p.category.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'general',
           price: parseFloat(p.price),
           condition: p.condition,
           stock: p.stock,
           seller: {
-            name: p.seller_stores?.store_name || 'NPC Student Seller',
+            name: p.seller_stores?.store_name || 'Student Seller',
             program: 'Enrolled NPC Student',
             rating: null, // No fake ratings for real student listings
             salesCount: null,
@@ -452,6 +493,95 @@ export const productService = {
       }
     }
     return [];
+  },
+
+  /**
+   * Fetch a single product by UUID for product detail view
+   */
+  async getProductById(productId) {
+    if (!productId) return null;
+    if (isSupabaseConfigured && supabase) {
+      try {
+        let p = null;
+        const { data, error } = await supabase
+          .from('products')
+          .select(`
+            *,
+            product_images (
+              id,
+              public_url,
+              display_order
+            ),
+            seller_stores (
+              store_name,
+              pickup_location
+            )
+          `)
+          .eq('id', productId)
+          .eq('is_active', true)
+          .eq('is_archived', false)
+          .maybeSingle();
+
+        if (error) {
+          const { data: fbData, error: fbError } = await supabase
+            .from('products')
+            .select(`
+              *,
+              product_images (
+                id,
+                public_url,
+                display_order
+              )
+            `)
+            .eq('id', productId)
+            .eq('is_active', true)
+            .eq('is_archived', false)
+            .maybeSingle();
+
+          if (fbError || !fbData) return null;
+          p = fbData;
+
+          const { data: storeData } = await supabase
+            .from('seller_stores')
+            .select('store_name, pickup_location')
+            .eq('id', p.seller_id)
+            .maybeSingle();
+          p.seller_stores = storeData;
+        } else {
+          p = data;
+        }
+
+        if (!p) return null;
+
+        return {
+          id: p.id,
+          title: p.title,
+          category: p.category,
+          categorySlug: p.category ? p.category.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'general',
+          price: parseFloat(p.price),
+          condition: p.condition,
+          stock: p.stock,
+          seller: {
+            name: p.seller_stores?.store_name || 'Student Seller',
+            program: 'Enrolled NPC Student',
+            rating: null,
+            salesCount: null,
+            avatar: null,
+          },
+          image: p.product_images?.[0]?.public_url || null,
+          images: p.product_images?.map((img) => img.public_url) || [],
+          description: p.description,
+          meetupLocation: p.pickup_arrangement,
+          isLive: true,
+          isDemo: false,
+          createdAt: p.created_at,
+        };
+      } catch (err) {
+        console.warn('getProductById query error:', err.message);
+        return null;
+      }
+    }
+    return null;
   },
 
   /**

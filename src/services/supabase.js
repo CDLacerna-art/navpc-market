@@ -10,6 +10,8 @@ export const isSupabaseConfigured = Boolean(
   !supabaseUrl.includes('your-project-id')
 );
 
+export const checkIsSupabaseConfigured = () => isSupabaseConfigured;
+
 // Initialize Supabase only when valid public anon credentials are provided.
 // Note: Privileged service_role keys must NEVER be placed in frontend code.
 export const supabase = isSupabaseConfigured

@@ -14,6 +14,8 @@ import RegisterPage from '../pages/auth/RegisterPage';
 import BuyerDashboardPlaceholder from '../pages/buyer/BuyerDashboardPlaceholder';
 import AdminDashboardPlaceholder from '../pages/admin/AdminDashboardPlaceholder';
 import { RequireAuth, RequireRole } from '../components/auth/RouteGuards';
+import { useAuth } from '../context/AuthContext';
+import SiteNotConfigured from '../components/common/SiteNotConfigured';
 
 // Seller Dashboard Pages & Layout
 import SellerLayout from '../layouts/SellerLayout';
@@ -27,6 +29,18 @@ import SellerAnalyticsPage from '../pages/seller/SellerAnalyticsPage';
 import SellerStoreSettingsPage from '../pages/seller/SellerStoreSettingsPage';
 
 export default function AppRoutes() {
+  const { isUnconfigured } = useAuth();
+
+  // If neither Supabase is configured nor demo mode is explicitly enabled,
+  // display the configuration requirement screen (never show demo mock data).
+  if (isUnconfigured) {
+    return (
+      <Routes>
+        <Route path="*" element={<SiteNotConfigured />} />
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       {/* Public Pages with Standard PublicLayout (Navbar, Banner, Footer) */}
